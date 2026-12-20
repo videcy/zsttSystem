@@ -225,6 +225,9 @@
         .result.empty { color: var(--ink-3); }
         .citations { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rule-2); }
         .citations-title { font-family: var(--serif); font-weight: 700; font-size: 14px; margin-bottom: 8px; }
+        summary.citations-title { cursor: pointer; margin-bottom: 0; }
+        details.citations[open] > summary.citations-title { margin-bottom: 8px; }
+        .compare-col .citations { margin-top: 12px; padding-top: 10px; }
         .citation-list { list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--ink-2); }
         .citation-card { display: grid; grid-template-columns: 34px 1fr; }
         .citation-no { color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -606,10 +609,10 @@
                             <div class="citations-title" id="clarify-title">你是不是想问</div>
                             <div class="examples" id="clarify-list"></div>
                         </section>
-                        <section class="citations" id="citations" hidden>
-                            <div class="citations-title">参考来源</div>
+                        <details class="citations" id="citations" hidden>
+                            <summary class="citations-title" id="citations-title">参考来源</summary>
                             <ol class="citation-list" id="citation-list"></ol>
-                        </section>
+                        </details>
                         <section class="feedback" id="feedback" hidden>
                             <span class="feedback-title">这个回答有用吗？</span>
                             <button type="button" class="btn feedback-btn" id="feedback-yes">有用</button>
@@ -981,7 +984,7 @@
                 who: "在读本科生：关心这门课学什么、先学什么、什么时候上。",
                 style: "解释专业术语，突出先修基础、学习难点和建议顺序。",
                 examples: [
-                    ["章节", "《信息组织基础》一共有几章？分别讲什么？"],
+                    ["章节", "《档案学概论》一共有几章？分别讲什么？"],
                     ["先修", "学《电子文件管理》之前需要先修哪些课程？"],
                     ["事实", "数据可视化多少学分？第几学期开课？"],
                     ["目录", "档案学专业的核心课程有哪些？"],
@@ -1191,20 +1194,28 @@
             clarifyPanel.hidden = false;
         }
 
-        function renderCitations(items) {
-            citationList.replaceChildren();
-            citations.hidden = !Array.isArray(items) || items.length === 0;
-            if (citations.hidden) {
-                return;
-            }
+        function fillCitationList(list, items) {
+            list.replaceChildren();
             items.forEach((item, index) => {
                 const card = el("li", "citation-card");
                 const [name, rest] = citationText(item);
                 const body = el("span");
                 body.append(el("span", "citation-name", name), document.createTextNode(`　${rest}`));
                 card.append(el("span", "citation-no", `[${index + 1}]`), body);
-                citationList.append(card);
+                list.append(card);
             });
+        }
+
+        // 参考来源默认折叠，点开再看
+        function renderCitations(items) {
+            citations.open = false;
+            citations.hidden = !Array.isArray(items) || items.length === 0;
+            if (citations.hidden) {
+                citationList.replaceChildren();
+                return;
+            }
+            $("citations-title").textContent = `参考来源（${items.length} 条）`;
+            fillCitationList(citationList, items);
         }
 
         function verifyLabel(metadata) {
@@ -1519,18 +1530,26 @@
                 const answer = el("div", "compare-answer");
                 col.append(head, meta, answer);
                 compareGrid.append(col);
-                columns[key] = { meta, answer };
+                columns[key] = { col, meta, answer };
             }
             const results = await Promise.allSettled(
                 ["student", "teacher", "visitor"].map((personaKey) => postQuery(query, personaKey)),
             );
             ["student", "teacher", "visitor"].forEach((key, index) => {
                 const outcome = results[index];
-                const { meta, answer } = columns[key];
+                const { col, meta, answer } = columns[key];
                 if (outcome.status === "fulfilled") {
                     const data = outcome.value;
                     answer.textContent = data.answer || "当前没有可展示的答案。";
                     const count = Array.isArray(data.citations) ? data.citations.length : 0;
+                    if (count > 0) {
+                        answer.textContent = stripSourceListing(answer.textContent) || answer.textContent;
+                        const fold = el("details", "citations");
+                        const list = el("ol", "citation-list");
+                        fold.append(el("summary", "citations-title", `参考来源（${count} 条）`), list);
+                        fillCitationList(list, data.citations);
+                        col.append(fold);
+                    }
                     const verify = verifyLabel(data.metadata);
                     meta.textContent = [`路径：${routeLabel(data.query_type)}`, `引用 ${count} 条`, verify].filter(Boolean).join(" · ");
                 } else {
