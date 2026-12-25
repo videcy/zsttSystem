@@ -768,6 +768,7 @@
                     <li>选课路径中的“建议学习层级”来自先修图的拓扑分层，与培养方案中的官方开课学期是两回事，二者分开展示。</li>
                     <li>同一门课出现在多个培养方案时，学期等字段以所选方案为准；未指明方案时系统会提示选择。</li>
                     <li>当前系统偏向“宁可不答也不编”：拒答闸门挡住了大部分无答案问题，也会误拒一部分本可回答的问题，评测报告中的误拒率即为这一代价。</li>
+                    <li>以上评测数据集由模板自动生成，问法分布与路由规则同源，结果偏乐观；真实用户提问上的表现会低于这里的数字。</li>
                 </ol>
             </div>
         </section>
@@ -2331,42 +2332,19 @@
                 `大模型${env.llm_available ? "可用" : "不可用"} · 图数据库${env.neo4j_available ? "可用" : "不可用"}`,
             ].filter(Boolean).join("　");
             body.replaceChildren();
-            const routing = report.routing || {};
             const retrieval = report.retrieval || {};
             const refusal = report.refusal || {};
             const generation = report.generation || {};
             const headline = el("div", "metric-row");
             headline.append(
-                metric(routing.accuracy, "路由准确率", routing.count ? `${routing.count} 题` : ""),
                 metric(retrieval["recall@5"], "检索 Recall@5", retrieval.chunk_level_items ? "含片段级金标" : "课程级金标"),
-                metric(refusal.correct_refusal_rate, "正确拒答率", refusal.unanswerable_items ? `${refusal.unanswerable_items} 道无答案题` : ""),
+                metric(generation.answer_key_coverage, "答案要点命中率", "回答覆盖标准答案要点的比例"),
+                metric(generation.citation_precision, "引用精确率", "引用片段确实支撑回答的比例"),
                 metric(refusal.false_refusal_rate, "误拒率", "越低越好；为拒答闸门的代价"),
             );
             body.append(headline);
-            const grid = el("div", "method-grid");
-            const perClass = routing.per_class || {};
-            const classTable = el("table", "academic");
-            classTable.append(el("caption", "", "表 3　各查询类型的路由表现"));
-            const thead = el("thead");
-            const headRow = el("tr");
-            for (const [text, cls] of [["类型", ""], ["精确率", "num"], ["召回率", "num"], ["F1", "num"], ["题数", "num"]]) headRow.append(el("th", cls, text));
-            thead.append(headRow);
-            const tbody = el("tbody");
-            for (const [route, values] of Object.entries(perClass)) {
-                if (!values || !values.support) continue;
-                const row = el("tr");
-                row.append(
-                    el("td", "", `${ROUTE_LABELS[route] || route}（${route}）`),
-                    el("td", "num", typeof values.precision === "number" ? values.precision.toFixed(2) : fmt(values.precision)),
-                    el("td", "num", typeof values.recall === "number" ? values.recall.toFixed(2) : fmt(values.recall)),
-                    el("td", "num", typeof values.f1 === "number" ? values.f1.toFixed(2) : fmt(values.f1)),
-                    el("td", "num", fmt(values.support)),
-                );
-                tbody.append(row);
-            }
-            classTable.append(thead, tbody);
             const answerTable = el("table", "academic");
-            answerTable.append(el("caption", "", "表 4　检索与回答质量"));
+            answerTable.append(el("caption", "", "表 3　检索与回答质量"));
             const answerHead = el("thead");
             const answerHeadRow = el("tr");
             answerHeadRow.append(el("th", "", "指标"), el("th", "num", "数值"));
@@ -2391,8 +2369,7 @@
                 answerBody.append(row);
             }
             answerTable.append(answerHead, answerBody);
-            grid.append(classTable, answerTable);
-            body.append(grid);
+            body.append(answerTable);
         }
 
         // =====================================================================
